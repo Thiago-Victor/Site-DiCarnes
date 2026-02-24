@@ -1,32 +1,45 @@
 import React, { useState } from 'react';
-import { Phone, Mail, Clock } from 'lucide-react';
 import emailjs from '@emailjs/browser';
+import { Phone, Mail, Clock, ShoppingBag } from 'lucide-react';
 
-// ============================================
-// CONFIGURAÇÃO DO EMAILJS - ALTERE AQUI
-// ============================================
 const EMAILJS_CONFIG = {
-  serviceId: 'service_qi45nud',        // ID do serviço no EmailJS
-  templateId: 'template_spynba7',      // ID do template no EmailJS (encontre em Email Templates)
-  publicKey: 'IsOVqSunnO0sozmL9',         // Chave pública do EmailJS (encontre em Account)
+  serviceId: 'service_qi45nud',
+  templateId: 'template_spynba7',
+  publicKey: 'IsOVqSunnO0sozmL9',
 };
-// ============================================
+
+// Interface para os itens do pedido conforme seu print
+interface CartItem {
+  name: string;
+  price: number;
+  quantity: number;
+}
 
 export function ContactSection() {
+  // Dados do formulário conforme seu print (Detalhes de Entrega)
   const [formData, setFormData] = useState({
-    name: '',
+    establishment: '', // Nome do Estabelecimento
+    contactPerson: '', // Pessoa de Contato
+    phone: '',
     email: '',
-    subject: '',
-    message: '',
+    address: '',
+    instructions: '',
   });
+
+  // EXEMPLO de itens do carrinho (Você deve integrar com seu estado global/contexto)
+  const [cartItems] = useState<CartItem[]>([
+    { name: "Carne Moída Wagyu", price: 32.00, quantity: 1 },
+    { name: "Barriga de Porco em Manta", price: 22.50, quantity: 1 },
+    { name: "Magret de Pato", price: 42.00, quantity: 1 }
+  ]);
+
   const [isLoading, setIsLoading] = useState(false);
   const [submitStatus, setSubmitStatus] = useState<'idle' | 'success' | 'error'>('idle');
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
+  const totalCartPrice = cartItems.reduce((acc, item) => acc + (item.price * item.quantity), 0);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -34,201 +47,112 @@ export function ContactSection() {
     setIsLoading(true);
     setSubmitStatus('idle');
 
-    // Inicializa o EmailJS
-    emailjs.init(EMAILJS_CONFIG.publicKey);
-
     try {
-      console.log('Enviando email com os seguintes dados:', {
-        serviceId: EMAILJS_CONFIG.serviceId,
-        templateId: EMAILJS_CONFIG.templateId,
-        formData: {
-          name: formData.name,
-          email: formData.email,
-          subject: formData.subject,
-          message: formData.message,
-        }
-      });
+      // Mapeamento exato para o seu template do EmailJS
+      const templateParams = {
+        name: formData.contactPerson,         // {{name}}
+        order_id: `PED-${Math.floor(Math.random() * 10000)}`, // {{order_id}}
+        email: formData.email,                // Para o Reply-To
+        
+        // O Template espera uma lista 'orders' para o loop {{#orders}}
+        orders: cartItems.map(item => ({
+          name: item.name,
+          price: item.price.toFixed(2),
+          units: item.quantity.toString()
+        })),
 
-      const response = await emailjs.send(
+        // Valores de custo conforme o print do template
+        cost: {
+          shipping: "0.00",
+          tax: "0.00",
+          total: totalCartPrice.toFixed(2)
+        },
+
+        // Campos extras para você adicionar no corpo do email no site
+        establishment: formData.establishment,
+        address: formData.address,
+        instructions: formData.instructions
+      };
+
+      await emailjs.send(
         EMAILJS_CONFIG.serviceId,
         EMAILJS_CONFIG.templateId,
-        {
-          name: formData.name,           // Nome do remetente ({{name}} no template)
-          email: formData.email,          // Email do remetente ({{email}} no template)
-          title: formData.subject,        // Assunto ({{title}} no template)
-          message: formData.message,      // Mensagem ({{message}} no template)
-          time: new Date().toLocaleString('pt-BR'), // Data/hora ({{time}} no template)
-        },
+        templateParams,
         EMAILJS_CONFIG.publicKey
       );
 
-      console.log('Email enviado com sucesso!', response);
       setSubmitStatus('success');
-      setFormData({ name: '', email: '', subject: '', message: '' });
-      
-      // Limpa a mensagem de sucesso após 5 segundos
-      setTimeout(() => setSubmitStatus('idle'), 5000);
-    } catch (error: any) {
-      console.error('❌ Erro detalhado ao enviar email:', error);
-      console.error('Código do erro:', error?.code);
-      console.error('Mensagem do erro:', error?.text || error?.message);
-      console.error('Status HTTP:', error?.status);
-      
-      // Mensagem de erro mais específica
-      let errorMessage = 'Erro ao enviar mensagem. ';
-      if (error?.text) {
-        errorMessage += error.text;
-      } else if (error?.message) {
-        errorMessage += error.message;
-      } else {
-        errorMessage += 'Verifique o console para mais detalhes.';
-      }
-      
+      // Limpar campos se necessário
+    } catch (error) {
+      console.error("Erro ao enviar pedido:", error);
       setSubmitStatus('error');
-      
-      // Limpa a mensagem de erro após 8 segundos (mais tempo para ler)
-      setTimeout(() => setSubmitStatus('idle'), 8000);
     } finally {
       setIsLoading(false);
     }
   };
+
   return (
-    <section id="contact" className="py-24 bg-stone-900 text-white">
-      <div className="max-w-7xl mx-auto px-4 md:px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
-          {/* Info Side */}
-          <div>
-            <h2 className="text-4xl font-serif font-bold mb-6">Fale Conosco</h2>
-            <div className="w-24 h-1 bg-amber-600 mb-8"></div>
-            <p className="text-stone-300 text-lg mb-10 leading-relaxed">
-              Tem dúvidas sobre nossa origem, cronogramas de entrega ou cortes
-              personalizados? Nossa equipe de especialistas em carnes está
-              pronta para ajudá-lo.
-            </p>
-
-            <div className="space-y-8">
-              <div className="flex items-start gap-4">
-                <div className="bg-white/10 p-3 rounded-sm">
-                  <Phone className="w-6 h-6 text-amber-500" />
+    <section className="py-12 bg-stone-50">
+      <div className="max-w-6xl mx-auto px-4">
+        <h2 className="text-3xl font-bold text-center mb-8">Complete Seu Pedido</h2>
+        
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          {/* Lado Esquerdo: Resumo do Pedido */}
+          <div className="bg-white p-6 rounded-lg shadow-sm border">
+            <div className="flex items-center gap-2 mb-6 border-b pb-4">
+              <ShoppingBag className="text-amber-800" />
+              <h3 className="font-bold text-xl">Resumo do Pedido</h3>
+            </div>
+            
+            <div className="space-y-4">
+              {cartItems.map((item, idx) => (
+                <div key={idx} className="flex justify-between items-center border-b pb-2">
+                  <div>
+                    <p className="font-bold">{item.name}</p>
+                    <p className="text-sm text-stone-500">R$ {item.price.toFixed(2)} / kg</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-bold">x {item.quantity}</p>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="font-bold text-lg">Suporte por Telefone</h4>
-                  <p className="text-stone-400">+55 (85) 8834-0788</p>
-                  <p className="text-sm text-stone-500">Seg-Sab, 8h - 18h</p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-4">
-                <div className="bg-white/10 p-3 rounded-sm">
-                  <Mail className="w-6 h-6 text-amber-500" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-lg">Envie um E-mail</h4>
-                  <p className="text-stone-400">vendas@dicarnes.com.br</p>
-                  <p className="text-sm text-stone-500">
-                    Respondemos em até 24 horas
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-4">
-                <div className="bg-white/10 p-3 rounded-sm">
-                  <Clock className="w-6 h-6 text-amber-500" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-lg">Horário de Atendimento</h4>
-                  <p className="text-stone-400">
-                    Segunda - Sexta: 8:00 - 18:00
-                  </p>
-                  <p className="text-stone-400">Sábado: 9:00 - 14:00</p>
-                </div>
-              </div>
+              ))}
+            </div>
+            
+            <div className="mt-6 flex justify-between items-center text-xl font-bold">
+              <span>Total Estimado</span>
+              <span className="text-amber-900">R$ {totalCartPrice.toFixed(2)}</span>
             </div>
           </div>
 
-          {/* Form Side */}
-          <div className="bg-white rounded-sm p-8 text-stone-900 shadow-2xl">
-            <h3 className="text-2xl font-bold mb-6">Envie uma Mensagem</h3>
-            <form className="space-y-4" onSubmit={handleSubmit}>
-              <div>
-                <label className="block text-sm font-medium text-stone-700 mb-1">
-                  Seu Nome
-                </label>
-                <input
-                  type="text"
-                  name="name"
-                  value={formData.name}
-                  onChange={handleChange}
-                  required
-                  className="w-full px-4 py-3 bg-stone-50 border border-stone-200 rounded-sm focus:border-amber-600 outline-none"
-                  placeholder="Nome" />
+          {/* Lado Direito: Formulário de Entrega */}
+          <div className="bg-white p-6 rounded-lg shadow-sm border">
+            <h3 className="font-bold text-lg mb-6">Detalhes de Entrega</h3>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <input name="establishment" placeholder="Nome do Estabelecimento" onChange={handleChange} required className="border p-3 rounded w-full" />
+                <input name="contactPerson" placeholder="Pessoa de Contato" onChange={handleChange} required className="border p-3 rounded w-full" />
               </div>
-              <div>
-                <label className="block text-sm font-medium text-stone-700 mb-1">
-                  E-mail
-                </label>
-                <input
-                  type="email"
-                  name="email"
-                  value={formData.email}
-                  onChange={handleChange}
-                  required
-                  className="w-full px-4 py-3 bg-stone-50 border border-stone-200 rounded-sm focus:border-amber-600 outline-none"
-                  placeholder="email@exemplo.com.br" />
+              <div className="grid grid-cols-2 gap-4">
+                <input name="phone" placeholder="Telefone" onChange={handleChange} required className="border p-3 rounded w-full" />
+                <input name="email" type="email" placeholder="E-mail" onChange={handleChange} required className="border p-3 rounded w-full" />
               </div>
-              <div>
-                <label className="block text-sm font-medium text-stone-700 mb-1">
-                  Assunto
-                </label>
-                <select
-                  name="subject"
-                  value={formData.subject}
-                  onChange={handleChange}
-                  required
-                  className="w-full px-4 py-3 bg-stone-50 border border-stone-200 rounded-sm focus:border-amber-600 outline-none">
-                  <option value="">Selecione um assunto</option>
-                  <option value="Consulta Geral">Consulta Geral</option>
-                  <option value="Nova Parceria">Nova Parceria</option>
-                  <option value="Dúvida sobre Produtos">Dúvida sobre Produtos</option>
-                  <option value="Problema com Pedido">Problema com Pedido</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-stone-700 mb-1">
-                  Mensagem
-                </label>
-                <textarea
-                  name="message"
-                  value={formData.message}
-                  onChange={handleChange}
-                  required
-                  rows={4}
-                  className="w-full px-4 py-3 bg-stone-50 border border-stone-200 rounded-sm focus:border-amber-600 outline-none"
-                  placeholder="Como podemos ajudá-lo?">
-                </textarea>
-              </div>
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full bg-amber-700 hover:bg-amber-600 disabled:bg-amber-400 disabled:cursor-not-allowed text-white font-bold py-4 rounded-sm transition-colors">
-                {isLoading ? 'Enviando...' : 'Enviar Mensagem'}
-              </button>
+              <input name="address" placeholder="Endereço de Entrega" onChange={handleChange} required className="border p-3 rounded w-full" />
+              <textarea name="instructions" placeholder="Instruções Especiais (Opcional)" onChange={handleChange} rows={3} className="border p-3 rounded w-full"></textarea>
               
-              {/* Mensagens de feedback */}
-              {submitStatus === 'success' && (
-                <div className="p-3 bg-green-100 border border-green-400 text-green-700 rounded-sm text-sm">
-                  ✓ Mensagem enviada com sucesso! Entraremos em contato em breve.
-                </div>
-              )}
-              {submitStatus === 'error' && (
-                <div className="p-3 bg-red-100 border border-red-400 text-red-700 rounded-sm text-sm">
-                  ✗ Erro ao enviar mensagem. Abra o console do navegador (F12) para ver detalhes ou entre em contato pelo telefone.
-                </div>
-              )}
+              <button 
+                type="submit" 
+                disabled={isLoading}
+                className="w-full bg-stone-800 text-white font-bold py-4 rounded hover:bg-stone-700 transition-colors disabled:bg-stone-400"
+              >
+                {isLoading ? 'Processando...' : 'Enviar Pedido ao Fabricante'}
+              </button>
+
+              {submitStatus === 'success' && <p className="text-green-600 font-bold text-center">✓ Pedido enviado com sucesso!</p>}
+              {submitStatus === 'error' && <p className="text-red-600 font-bold text-center">✗ Erro ao enviar. Tente novamente.</p>}
             </form>
           </div>
         </div>
       </div>
-    </section>);
-
+    </section>
+  );
 }
